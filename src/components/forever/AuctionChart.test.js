@@ -311,3 +311,53 @@ test('가격은 금·은·동 주화 아이콘으로 보여주고 읽는 글에�
   expect(container.querySelectorAll('.auction-plot foreignObject .auction-coin-gold').length).toBeGreaterThan(0);
   expect(container.querySelector('tbody td .auction-coin-copper')).not.toBeNull();
 });
+
+// Optional full-size replay; the snapshot stays outside the source repository.
+const replayFile = process.env.AUCTION_REPLAY_FILE;
+(replayFile ? test : test.skip)('고정 운영 스냅샷의 7일 결과를 실제 경매장 페이지 fetch 경로로 읽는다', async () => {
+  const replay = JSON.parse(require('fs').readFileSync(replayFile, 'utf8'));
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => replay });
+  await act(async () => root.render(<MemoryRouter initialEntries={['/forever/auction']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><ForeverPage section="auction" /></MemoryRouter>));
+  expect(global.fetch.mock.calls[0][0]).toBe('https://raw.githubusercontent.com/DDing-code/wow-meta-site/auction-data/forever-auction-kr.json');
+  expect(container.textContent).not.toContain('마지막 저장 자료를 표시');
+  expect(container.textContent).toContain('시간봉은 최신 수집 관측 기준 최근 7일');
+  const select = container.querySelector('select');
+  expect(select.options).toHaveLength(4);
+  for (const market of replay.markets) {
+    act(() => { select.value = market.market; select.dispatchEvent(new Event('change', { bubbles: true })); });
+    const watched = market.items.find(item => item.id === 14047);
+    expect(container.querySelector('.auction-heading strong').textContent).toBe(auctionMoney(watched.candles.at(-1).close));
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(watched.candles.length);
+    click('1시간');
+    expect(container.querySelectorAll('.auction-wick')).toHaveLength(watched.hourlyCandles.length);
+    expect(watched.hourlyCandles.length).toBeLessThanOrEqual(168);
+    click('1일');
+    search('');
+    expect(container.querySelector('.auction-search-count').textContent).toContain(`${market.items.length.toLocaleString('ko-KR')}개 품목`);
+    const absent = market.items.find(item => item.available === false && item.candles.length && !item.hourlyCandles.length);
+    expect(absent).toBeDefined();
+    search(String(absent.id));
+    const result = [...container.querySelectorAll('.auction-search-list > button')].find(node => node.textContent.includes(`#${absent.id}`));
+    act(() => result.click());
+    expect(container.querySelector('.auction-heading strong').textContent).toBe(auctionMoney(absent.candles.at(-1).close));
+    expect(button('1시간').disabled).toBe(true);
+    expect(container.textContent).toContain('마지막 관측 가격 표시');
+    const stamp = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(absent.observedAt));
+    expect(container.textContent).toContain(`마지막 관측: ${stamp} (한국 시간)`);
+    expect(container.innerHTML).not.toMatch(/NaN|Infinity/);
+  }
+});
+
+
+test('시간봉을 보는 동안 보존 구간이 지나면 마지막 일봉으로 돌아와 조작을 유지한다', () => {
+  render(snapshot);
+  click('1시간');
+  click('차트 확대');
+  const item = { ...snapshot.items[0], hourlyCandles: [], available: false, listedQuantity: 0 };
+  render({ ...snapshot, items: [item] });
+  expect(button('1시간').disabled).toBe(true);
+  expect(button('1일').getAttribute('aria-pressed')).toBe('true');
+  expect(container.querySelectorAll('.auction-wick')).toHaveLength(item.candles.length);
+  expect(container.querySelector('.auction-heading strong').textContent).toBe(auctionMoney(item.candles.at(-1).close));
+  expect(container.textContent).toContain('마지막 관측 가격 표시');
+});

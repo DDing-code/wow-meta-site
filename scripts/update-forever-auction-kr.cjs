@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { compactSnapshot, writeSnapshot } = require('./lib/auction-retention.cjs');
 const BASE = 'https://kr.api.blizzard.com/data/wow/ruleset/1/auctions/';
 const DAY = 86400000;
 const HOUSES = [[110, '얼라이언스'], [111, '얼라이언스'], [113, '호드'], [114, '호드']];
@@ -123,9 +124,10 @@ async function collect(credentials = process.env) {
   await itemNames(markets, read);
   const snapshot = { catalogVersion: 1, edition: 'forever', region: 'kr', provider: 'blizzard', fetchedAt: new Date().toISOString(), markets };
   // 네 곳이 모두 정상일 때만 교체해 통신 실패 시 기존 자료를 보존한다.
-  fs.writeFileSync(`${output}.tmp`, `${JSON.stringify(snapshot)}\n`);
-  fs.renameSync(`${output}.tmp`, output);
-  console.log(`한국 경매장 ${markets.length}곳 수집 완료`);
+  // 일봉·품목·마지막 관측은 그대로 두고 시간봉만 최근 7일로 제한한다.
+  // 이전 전체 이력은 auction-data의 부모 커밋과 문서에 고정한 SHA에서 읽는다.
+  const bytes = writeSnapshot(output, compactSnapshot(snapshot));
+  console.log(`한국 경매장 ${markets.length}곳 수집 완료: ${bytes} bytes, 시간봉 최근 7일`);
   return { houses: markets.length };
 }
 
