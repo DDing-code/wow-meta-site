@@ -219,6 +219,13 @@ function Candles({ item }) {
     observer.observe(host.current);
     return () => observer.disconnect();
   }, [item.candles.length]);
+  // A refresh can expire every hourly observation for an unavailable item.
+  // Return to its preserved daily history so the chart controls remain usable.
+  useEffect(() => {
+    if (resolution === 'h1' && !item.hourlyCandles?.length) {
+      setResolution('d1'); setView(null); setSelectedTime(null); setCursorY(null);
+    }
+  }, [resolution, item.hourlyCandles?.length]);
   const hourly = resolution === 'h1';
   const interval = hourly ? DAY / 24 : DAY;
   const labelDate = hourly ? hour : date;
@@ -389,7 +396,7 @@ export default function AuctionChart({ data: suppliedData }) {
     <p className="auction-market">{market?.marketLabel}</p>
     <p className="auction-note">{data.provider === 'blizzard' ? '블리자드 한국 경매장의 개당 최저 즉시구매가입니다. 매시간 수집하며, 일반·전쟁은 게임 매물 대조 전이라 경매장 번호로 표시합니다.' : market?.items.length ? '플레이어가 관측한 최저 즉시구매가입니다. 저장된 시험 자료이며 실시간 가격이 아닙니다.' : '한국 시세 수집을 준비 중입니다. 가격이 연결되면 이곳에 표시됩니다.'}</p>
     {!suppliedData && refreshFailed && <p className="auction-note" role="status">새 가격을 불러오지 못해 마지막 저장 자료를 표시합니다. 아래 관측 시각을 확인해 주세요.</p>}
-    {data.provider === 'blizzard' && <p className="auction-note">한국 가격 기록은 2026년 11월 23일부터 쌓입니다. 이전 시세와 관측이 없는 시간은 채우지 않습니다.</p>}
+    {data.provider === 'blizzard' && <p className="auction-note">한국 가격 기록은 2026년 11월 23일부터 쌓입니다. 일봉은 전체 기록, 시간봉은 최신 수집 관측 기준 최근 7일을 표시합니다. 관측이 없는 시간은 채우지 않습니다.</p>}
     {data.provider === 'blizzard' && <p className="auction-note">검색은 수집한 전체 품목을 대상으로 합니다. 장비는 같은 아이템 번호의 최저가이며 옵션별 가격은 다를 수 있습니다.</p>}
     <div className="auction-workspace">
       <div className="auction-main">{item ? <Candles key={`${market.market}:${item.id}`} item={item} /> : <div className="auction-empty" role="status"><p>저장된 가격 자료가 없습니다.</p>{market?.referenceUrl && <p><a href={market.referenceUrl} target="_blank" rel="noopener noreferrer">{market.marketLabel} 외부 시세 확인 ↗</a></p>}</div>}</div>

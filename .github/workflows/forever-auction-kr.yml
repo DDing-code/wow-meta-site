@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-      - run: node --test source/scripts/update-forever-auction-kr.test.cjs
+      - run: node --test source/scripts/update-forever-auction-kr.test.cjs source/scripts/auction-retention.test.cjs
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: auction-data
@@ -32,6 +32,8 @@ jobs:
           BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
           BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
           AUCTION_OUTPUT: prices/forever-auction-kr.json
+      - name: 게시 전 80 MiB 크기 확인
+        run: node source/scripts/lib/auction-retention.cjs prices/forever-auction-kr.json
       - name: 가격 자료만 저장
         working-directory: prices
         run: |
